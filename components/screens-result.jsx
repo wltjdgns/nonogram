@@ -66,7 +66,7 @@ function RS_Failed({ result, onAgain, onMain }) {
 function ResultScreen({ result, account, saved, best, earned, onAgain, onMain }) {
   if (result.failed) return <RS_Failed result={result} onAgain={onAgain} onMain={onMain} />;
   const isBest = !result.helped && typeof best === 'number' && result.time <= best;
-  const label = SIZE_LABELS[result.difficulty];
+  const label = puzzleLabel(result.puzzle);
 
   return (
     <ScreenPage width={400}>
@@ -94,41 +94,47 @@ function RecordsScreen({ onMain }) {
   const [records, setRecords] = React.useState(undefined);
   React.useEffect(() => { window.fetchNonogramRecords().then(setRecords); }, []);
 
-  const rows = records ? SIZE_OPTIONS.filter(([d]) => records[d]) : [];
+  const groups = records ? SIZE_OPTIONS.map(([size, sizeText]) => [sizeText, LEVEL_OPTIONS
+    .map(([level, levelText]) => [levelText, records[GameRecords.recordKey(size, level)]])
+    .filter(([, r]) => r)]).filter(([, rows]) => rows.length) : [];
   let body;
   if (records === undefined) body = <RS_Message>불러오는 중</RS_Message>;
   else if (records === null) body = <RS_Message>불러오지 못했습니다. 잠시 후 다시 시도해 주세요.</RS_Message>;
-  else if (rows.length === 0) body = <RS_Message>{currentUser ? '아직 기록이 없습니다.' : '로그인하면 기록이 저장됩니다.'}</RS_Message>;
+  else if (groups.length === 0) body = <RS_Message>{currentUser ? '아직 기록이 없습니다.' : '로그인하면 기록이 저장됩니다.'}</RS_Message>;
   else body = (
-    <table style={{ width: '100%', borderCollapse: 'collapse', tableLayout: 'fixed' }}>
+    <table data-records style={{ width: '100%', borderCollapse: 'collapse', tableLayout: 'fixed' }}>
       <thead>
         <tr style={RS_HEAD_ROW}>
-          <th style={{ ...RS_TH, textAlign: 'left', paddingLeft: 16, width: '40%' }}>크기</th>
+          <th style={{ ...RS_TH, textAlign: 'left', paddingLeft: 16, width: '36%' }}>난이도</th>
           <th style={RS_TH}>판수</th>
           <th style={RS_TH}>최고</th>
           <th style={{ ...RS_TH, paddingRight: 16 }}>평균</th>
         </tr>
       </thead>
-      <tbody>
-        {rows.map(([d, label]) => {
-          const r = records[d];
-          const avg = r.playCount > 0 ? r.totalTime / r.playCount : NaN;
-          return (
-            <tr key={d} style={{ borderBottom: '1px solid var(--hairline)' }}>
-              <td style={{ ...RS_TD, textAlign: 'left', paddingLeft: 16, fontWeight: 600, whiteSpace: 'nowrap' }}>{label}</td>
-              <td style={RS_TD}>{Number.isFinite(r.playCount) ? r.playCount : '-'}</td>
-              <td style={{ ...RS_TD, fontWeight: 700, color: 'var(--accent)' }}>{RS_time(r.bestTime)}</td>
-              <td style={{ ...RS_TD, paddingRight: 16, color: 'var(--ink-soft)' }}>{RS_time(avg)}</td>
-            </tr>
-          );
-        })}
-      </tbody>
+      {groups.map(([sizeText, rows]) => (
+        <tbody key={sizeText}>
+          <tr style={{ borderBottom: '1px solid var(--hairline)' }}>
+            <th colSpan={4} style={{ ...RS_TH, textAlign: 'left', padding: '10px 16px 6px', fontSize: 15, fontWeight: 700, color: 'var(--ink)' }}>{sizeText}</th>
+          </tr>
+          {rows.map(([levelText, r]) => {
+            const avg = r.playCount > 0 ? r.totalTime / r.playCount : NaN;
+            return (
+              <tr key={levelText} style={{ borderBottom: '1px solid var(--hairline)' }}>
+                <td style={{ ...RS_TD, textAlign: 'left', paddingLeft: 16, fontSize: 15, whiteSpace: 'nowrap' }}>{levelText}</td>
+                <td style={RS_TD}>{Number.isFinite(r.playCount) ? r.playCount : '-'}</td>
+                <td style={{ ...RS_TD, fontWeight: 700, color: 'var(--accent)' }}>{RS_time(r.bestTime)}</td>
+                <td style={{ ...RS_TD, paddingRight: 16, color: 'var(--ink-soft)' }}>{RS_time(avg)}</td>
+              </tr>
+            );
+          })}
+        </tbody>
+      ))}
     </table>
   );
 
   return (
     <ScreenPage width={560}>
-      <RS_Header title="내 기록" subtitle="크기별 판수와 시간" onMain={onMain} />
+      <RS_Header title="내 기록" subtitle="크기와 난이도별 판수와 시간" onMain={onMain} />
       <div style={{ ...RS_CARD, overflow: 'hidden' }}>{body}</div>
     </ScreenPage>
   );
@@ -158,7 +164,7 @@ function MultiResultScreen({ room, userId, roomId, chat = [], displayName, onRem
         <div style={{ width: 'min(420px, 100%)', display: 'flex', flexDirection: 'column', gap: 12 }}>
           <div style={{ textAlign: 'center' }}>
             <h1 style={{ fontFamily: 'var(--font-display)', fontSize: 26, fontWeight: 700, color: 'var(--ink)', margin: 0 }}>대결 결과</h1>
-            <p style={{ ...RS_LINE, margin: '6px 0 0' }}>{SIZE_LABELS[room.config.size]}{me ? ` · 내 순위 ${me.rank}위` : ''}</p>
+            <p style={{ ...RS_LINE, margin: '6px 0 0' }}>{puzzleLabel(roomPuzzle(room.config))}{me ? ` · 내 순위 ${me.rank}위` : ''}</p>
           </div>
           <RoomStandings ranked={ranked} userId={userId} />
           {earned && (earned.lines.length > 0 || earned.error) && <div style={{ ...RS_CARD, padding: '12px 20px', textAlign: 'center' }}><RS_Earned earned={earned} /></div>}

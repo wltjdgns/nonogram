@@ -2,12 +2,22 @@ const NB_noSelect = { touchAction: 'manipulation', userSelect: 'none', WebkitUse
 const NB_UNKNOWN = 0, NB_FILLED = 1, NB_MARK = 2;
 const NB_digits = clue => clue.reduce((n, v) => n + String(v).length, 0);
 
+const NB_font = cell => Math.min(22, Math.max(8, Math.round(cell * 0.56)));
+const NB_rowGap = cell => Math.round(cell * 0.22);
+const NB_colGap = cell => Math.round(cell * 0.06);
+
+// largest cell whose clue strips, measured with the real font (which stops shrinking at 8 px), still fit
 function NB_layout(state, size) {
   const n = state.size;
-  const rowUnits = Math.max(...state.clues.rows.map(c => NB_digits(c) * 0.36 + (c.length - 1) * 0.22)) + 0.4;
-  const colUnits = Math.max(...state.clues.cols.map(c => c.length * 0.62)) + 0.3;
-  const cell = Math.max(8, Math.floor(Math.min(size.width / (n + rowUnits), size.height / (n + colUnits), 64)));
-  return { n, cell, font: Math.min(22, Math.max(8, Math.round(cell * 0.56))), rowW: Math.ceil(rowUnits * cell), colH: Math.ceil(colUnits * cell) };
+  const rowDigits = Math.max(...state.clues.rows.map(NB_digits));
+  const rowRuns = Math.max(...state.clues.rows.map(c => c.length));
+  const colRuns = Math.max(...state.clues.cols.map(c => c.length));
+  for (let cell = Math.min(64, Math.floor(Math.min(size.width, size.height) / n)); ; cell--) {
+    const font = NB_font(cell);
+    const rowW = Math.ceil(rowDigits * font * 0.64 + (rowRuns - 1) * NB_rowGap(cell) + 4 + cell * 0.4);
+    const colH = Math.ceil(colRuns * font + (colRuns - 1) * NB_colGap(cell) + 3 + cell * 0.3);
+    if (cell <= 8 || (n * cell + rowW <= size.width && n * cell + colH <= size.height)) return { n, cell, font, rowW, colH };
+  }
 }
 
 function NB_X({ light }) {
@@ -171,7 +181,7 @@ const NonogramBoard = React.memo(function NonogramBoard({ state, size, onFill, o
           const { style: pick, ...tap } = pickable('col', i);
           return (
             <div key={i} data-col-done={NonogramGame.lineDone(state, 'col', i) ? 1 : 0} {...tap} style={{
-              width: cell, display: 'flex', flexDirection: 'column', justifyContent: 'flex-end', alignItems: 'center', gap: Math.round(cell * 0.06), paddingBottom: 3, boxSizing: 'border-box',
+              width: cell, display: 'flex', flexDirection: 'column', justifyContent: 'flex-end', alignItems: 'center', gap: NB_colGap(cell), paddingBottom: 3, boxSizing: 'border-box',
               ...clueText, ...clueColor(NonogramGame.lineDone(state, 'col', i)), ...pick,
             }}>
               {clue.map((v, k) => <span key={k}>{v}</span>)}
@@ -184,7 +194,7 @@ const NonogramBoard = React.memo(function NonogramBoard({ state, size, onFill, o
           const { style: pick, ...tap } = pickable('row', i);
           return (
             <div key={i} data-row-done={NonogramGame.lineDone(state, 'row', i) ? 1 : 0} {...tap} style={{
-              height: cell, display: 'flex', justifyContent: 'flex-end', alignItems: 'center', gap: Math.round(cell * 0.22), paddingRight: 4, boxSizing: 'border-box',
+              height: cell, display: 'flex', justifyContent: 'flex-end', alignItems: 'center', gap: NB_rowGap(cell), paddingRight: 4, boxSizing: 'border-box',
               ...clueText, ...clueColor(NonogramGame.lineDone(state, 'row', i)), ...pick,
             }}>
               {clue.map((v, k) => <span key={k}>{v}</span>)}

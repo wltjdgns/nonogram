@@ -111,18 +111,29 @@ window.logout = async () => {
     }
 };
 
-window.saveNonogramRecord = async (difficulty, time, mistakes, helped = false) => {
+window.saveNonogramRecord = async ({ size, level }, time, mistakes, helped = false) => {
     if (!FIREBASE_READY) return false;
+    const key = GameRecords.recordKey(size, level);
     try {
         if (!currentUser) return false;
         if (isGuest) {
-            guestNonogramRecords[difficulty] = GameRecords.merge(guestNonogramRecords[difficulty], time, mistakes, helped);
+            guestNonogramRecords[key] = GameRecords.merge(guestNonogramRecords[key], time, mistakes, helped);
             return true;
         }
         const ref = db.collection('users').doc(currentUser.uid);
         const snap = await ref.get();
-        const prev = snap.exists ? (snap.data().nonogramRecords || {})[difficulty] : undefined;
-        await ref.set({ nonogramRecords: { [difficulty]: GameRecords.merge(prev, time, mistakes, helped) } }, { merge: true });
+        const { records, legacy, touched } = GameRecords.migrateLegacy(snap.exists ? snap.data().nonogramRecords : undefined);
+        const merged = GameRecords.merge(records[key], time, mistakes, helped);
+        if (!snap.exists) {
+            await ref.set({ nonogramRecords: { [key]: merged } }, { merge: true });
+            return true;
+        }
+        // field paths keep "10-3" a single key; legacy keys are folded and deleted in the same write
+        const at = k => new firebase.firestore.FieldPath('nonogramRecords', k);
+        const fields = [at(key), merged];
+        for (const k of touched) if (k !== key) fields.push(at(k), records[k]);
+        for (const k of legacy) fields.push(at(k), firebase.firestore.FieldValue.delete());
+        await ref.update(...fields);
         return true;
     } catch (e) {
         console.error("Failed to save nonogram record:", e);
@@ -136,7 +147,7 @@ window.fetchNonogramRecords = async () => {
         if (!currentUser) return {};
         if (isGuest) return { ...guestNonogramRecords };
         const snap = await db.collection('users').doc(currentUser.uid).get();
-        return (snap.exists && snap.data().nonogramRecords) || {};
+        return GameRecords.migrateLegacy(snap.exists ? snap.data().nonogramRecords : undefined).records;
     } catch (e) {
         console.error("Failed to fetch nonogram records:", e);
         return null;

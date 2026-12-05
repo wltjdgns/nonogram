@@ -1,6 +1,16 @@
 (function (root) {
-  const SIZES = [5, 10, 15];
-  const MIN_FILL = 0.45, MAX_FILL = 0.65;
+  const SIZES = [5, 10, 15, 20];
+  const LEVELS = [1, 2, 3, 4, 5];
+  const LEVEL_LABELS = { 1: '아주 쉬움', 2: '쉬움', 3: '보통', 4: '어려움', 5: '아주 어려움' };
+  const MIN_FILL = 0.35, MAX_FILL = 0.70;
+  // effort quintiles over line-solvable candidates (20000 / 10000 / 5000 / 5000 samples for 5 / 10 / 15 / 20, seeded);
+  // re-measure with `node tests/tools/measure-effort.cjs`
+  const CUTS = {
+    5: [12.7, 14.5, 16.5, 19.8],
+    10: [32.5, 38.5, 44.9, 53.9],
+    15: [57.77, 67.37, 78.97, 94.37],
+    20: [86.55, 100.45, 117.25, 142.55],
+  };
 
   function runs(cells) {
     const out = [];
@@ -76,47 +86,79 @@
     return out;
   }
 
-  function solveByLines(size, clueSet) {
+  // sweeps rows then columns until nothing changes; counts what a human would have to do
+  function runSolver(size, clueSet) {
     const grid = new Array(size * size).fill(-1);
     const lines = [];
-    for (let i = 0; i < size; i++) {
-      lines.push({ clue: clueSet.rows[i], at: p => i * size + p });
-      lines.push({ clue: clueSet.cols[i], at: p => p * size + i });
-    }
-    let changed = true;
+    for (let i = 0; i < size; i++) lines.push({ clue: clueSet.rows[i], idx: Array.from({ length: size }, (_, p) => i * size + p) });
+    for (let i = 0; i < size; i++) lines.push({ clue: clueSet.cols[i], idx: Array.from({ length: size }, (_, p) => p * size + i) });
+    let visits = 0, sweeps = 0, firstSweep = 0, changed = true;
     while (changed) {
       changed = false;
-      for (const { clue, at } of lines) {
-        const line = Array.from({ length: size }, (_, p) => grid[at(p)]);
+      sweeps++;
+      for (const { clue, idx } of lines) {
+        const line = idx.map(i => grid[i]);
         if (!line.includes(-1)) continue;
         const solved = solveLine(clue, line);
         if (!solved) return null;
-        for (let p = 0; p < size; p++) {
-          if (solved[p] !== line[p]) { grid[at(p)] = solved[p]; changed = true; }
-        }
+        let found = 0;
+        for (let p = 0; p < size; p++) if (solved[p] !== line[p]) { grid[idx[p]] = solved[p]; found++; }
+        if (found) { visits++; changed = true; if (sweeps === 1) firstSweep += found; }
       }
     }
     if (grid.includes(-1)) return null;
     const solution = grid.join('');
     const normalize = set => JSON.stringify([set.rows, set.cols].map(ls => ls.map(l => (l.length ? l : [0]))));
-    return normalize(clues(size, solution)) === normalize(clueSet) ? solution : null;
+    if (normalize(clues(size, solution)) !== normalize(clueSet)) return null;
+    return { solution, visits, sweeps, firstShare: firstSweep / (size * size) };
+  }
+
+  function solveByLines(size, clueSet) {
+    const r = runSolver(size, clueSet);
+    return r && r.solution;
+  }
+
+  // progressing line visits + sweeps (the last sweep only confirms) + a term for how little the first sweep gives
+  const effortOf = (size, r) => r.visits + r.sweeps - 1 + 2 * size * (1 - r.firstShare);
+
+  function effort(size, clueSet) {
+    const r = runSolver(size, clueSet);
+    return r && effortOf(size, r);
   }
 
   const solvableByLines = (size, clueSet) => solveByLines(size, clueSet) !== null;
 
-  function generate(size, rng = Math.random) {
+  // one random grid; null when a row or column would be empty
+  function candidate(size, rng) {
+    const density = MIN_FILL + rng() * (MAX_FILL - MIN_FILL);
+    const solution = Array.from({ length: size * size }, () => (rng() < density ? '1' : '0')).join('');
+    const filled = solution.split('1').length - 1;
+    if (filled < MIN_FILL * size * size || filled > MAX_FILL * size * size) return null;
+    const c = clues(size, solution);
+    if (c.rows.some(r => r[0] === 0) || c.cols.some(r => r[0] === 0)) return null;
+    return { solution, clues: c };
+  }
+
+  const levelOf = (size, e) => 1 + CUTS[size].filter(cut => e >= cut).length;
+
+  function rate(size, clueSet) {
+    const e = effort(size, clueSet);
+    return e === null ? null : levelOf(size, e);
+  }
+
+  // fill is drawn from the whole MIN_FILL..MAX_FILL range for every level; dense grids tend to land on easy levels,
+  // sparse ones on hard levels, and rejection keeps whichever grid lands on the requested level
+  function generate(size, level, rng = Math.random) {
+    if (!CUTS[size] || !LEVELS.includes(level)) throw new Error('bad size or level: ' + size + ' ' + level);
     for (;;) {
-      const density = MIN_FILL + rng() * (MAX_FILL - MIN_FILL);
-      const solution = Array.from({ length: size * size }, () => (rng() < density ? '1' : '0')).join('');
-      const filled = solution.split('1').length - 1;
-      if (filled < MIN_FILL * size * size || filled > MAX_FILL * size * size) continue;
-      const c = clues(size, solution);
-      if (c.rows.some(r => r[0] === 0) || c.cols.some(r => r[0] === 0)) continue;
-      if (solveByLines(size, c) === solution) return { size, solution };
+      const c = candidate(size, rng);
+      if (!c) continue;
+      const r = runSolver(size, c.clues);
+      if (r && r.solution === c.solution && levelOf(size, effortOf(size, r)) === level) return { size, level, solution: c.solution };
     }
   }
 
-  const api = { SIZES, generate, clues, solveByLines, solvableByLines };
+  const api = { SIZES, LEVELS, LEVEL_LABELS, CUTS, generate, candidate, clues, solveByLines, solvableByLines, effort, rate };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   else root.Nonogram = api;
 })(typeof window !== 'undefined' ? window : globalThis);

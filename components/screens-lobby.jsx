@@ -161,7 +161,7 @@ function LobbyScreen({ user, notice = '', onJoined, onBack }) {
   const [title, setTitle] = React.useState('');
   const [isPublic, setIsPublic] = React.useState(true);
   const [password, setPassword] = React.useState('');
-  const [size, setSize] = React.useState('s5');
+  const [puzzle, setPuzzle] = React.useState(DEFAULT_PUZZLE);
   const [rooms, setRooms] = React.useState(null);
   const [prompt, setPrompt] = React.useState(null);
 
@@ -199,7 +199,7 @@ function LobbyScreen({ user, notice = '', onJoined, onBack }) {
     if (!isPublic && !pw) return setError('비공개 방은 비밀번호가 필요합니다.');
     run(async () => {
       try {
-        const { roomId } = await window.createRoom({ size }, isPublic, user.uid, user.name, isPublic ? null : pw, title.trim() || `${user.name}의 방`);
+        const { roomId } = await window.createRoom({ size: puzzle.size, difficulty: puzzle.level }, isPublic, user.uid, user.name, isPublic ? null : pw, title.trim() || `${user.name}의 방`);
         onJoined(roomId);
       } catch (e) {
         setError(LB_errorText(e));
@@ -216,7 +216,7 @@ function LobbyScreen({ user, notice = '', onJoined, onBack }) {
           <span style={LB_label}>방 제목</span>
           <input style={LB_input} type="text" maxLength={30} placeholder={`${user.name}의 방`} value={title} onChange={e => setTitle(e.target.value)} />
         </div>
-        <LB_Segment label="크기" options={SIZE_OPTIONS} value={size} onChange={setSize} />
+        <PuzzlePicker value={puzzle} onChange={setPuzzle} />
         <LB_Segment label="공개 여부" options={[[true, '공개'], [false, '비공개']]} value={isPublic} onChange={setIsPublic} />
         {!isPublic && (
           <div>
@@ -248,7 +248,7 @@ function LobbyScreen({ user, notice = '', onJoined, onBack }) {
                         <span style={{ ...LB_ellipsis, fontWeight: 700, fontSize: 15, color: 'var(--ink)' }}>{r.title || `${r.hostName}의 방`}</span>
                       </div>
                       <div style={{ ...LB_ellipsis, fontSize: 13, color: 'var(--ink-mute)', fontVariantNumeric: 'tabular-nums' }}>
-                        {r.roomId} · {SIZE_LABELS[r.config.size] || '-'} · {r.playerCount}/10명 · 방장 {r.hostName}
+                        {r.roomId} · {puzzleLabel(roomPuzzle(r.config))} · {r.playerCount}/10명 · 방장 {r.hostName}
                       </div>
                     </div>
                     <button disabled={busy || full} onClick={() => join(r.roomId)} style={{
@@ -327,7 +327,8 @@ function WaitingRoom({ roomId, room, user, chat, breakpoint, onLeave }) {
         await new Promise(r => setTimeout(r, 1000));
       }
       if (!aliveRef.current || !canStart(latestRef.current)) return cancel('준비가 풀려 시작을 취소했습니다.');
-      await window.startMultiGame(roomId, Nonogram.generate(Number(room.config.size.slice(1))));
+      const { size, level } = roomPuzzle(room.config);
+      await window.startMultiGame(roomId, Nonogram.generate(size, level));
     } catch (e) {
       console.error('start failed:', e);
       cancel(e && e.userFacing ? e.message : '시작하지 못했습니다. 다시 눌러 주세요.');
@@ -344,7 +345,7 @@ function WaitingRoom({ roomId, room, user, chat, breakpoint, onLeave }) {
     <>
       <div>
         <h1 style={LB_title}>대기실</h1>
-        <p style={{ ...LB_note, ...LB_ellipsis, marginTop: 4 }}>{SIZE_LABELS[room.config.size]} · {room.title || '대결 방'}</p>
+        <p data-puzzle style={{ ...LB_note, ...LB_ellipsis, marginTop: 4 }}>{puzzleLabel(roomPuzzle(room.config))} · {room.title || '대결 방'}</p>
       </div>
       <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 12, padding: '12px 16px', borderRadius: 12, border: '1px solid var(--hairline)', background: 'var(--paper-warm)' }}>
         <div style={{ minWidth: 0 }}>

@@ -1,5 +1,4 @@
 const GS_formatClock = sec => `${String(Math.floor(sec / 60)).padStart(2, '0')}:${String(sec % 60).padStart(2, '0')}`;
-const GS_SIZES = { s5: 5, s10: 10, s15: 15 };
 
 const GS_smallButton = {
   minHeight: 44, padding: '0 14px', borderRadius: 12, border: '1px solid var(--hairline)', background: 'var(--paper-warm)',
@@ -41,7 +40,7 @@ function GS_Opponents({ players, userId, layout }) {
   );
 }
 
-function GameScreen({ difficulty, multi = null, onFinish, onQuit, breakpoint }) {
+function GameScreen({ puzzle: soloPuzzle, multi = null, onFinish, onQuit, breakpoint }) {
   const [game, setGame] = React.useState(null);
   const [now, setNow] = React.useState(Date.now());
   const [pausedAt, setPausedAt] = React.useState(null);
@@ -69,7 +68,8 @@ function GameScreen({ difficulty, multi = null, onFinish, onQuit, breakpoint }) 
   const coins = useCoins();
   const sentRef = React.useRef({ progress: 0, mistakes: 0 });
   const prevPlayersRef = React.useRef(room ? room.players : null);
-  const sizeKey = multi ? 's' + room.boardData.size : difficulty;
+  const puzzle = multi ? { size: room.boardData.size, level: room.boardData.level || roomPuzzle(room.config).level } : soloPuzzle;
+  const coinDetail = { size: puzzle.size, difficulty: puzzle.level };
 
   React.useEffect(() => {
     if (multi) {
@@ -77,11 +77,11 @@ function GameScreen({ difficulty, multi = null, onFinish, onQuit, breakpoint }) 
       return;
     }
     const t = setTimeout(() => {
-      const { size, solution } = Nonogram.generate(GS_SIZES[difficulty]);
+      const { size, solution } = Nonogram.generate(soloPuzzle.size, soloPuzzle.level);
       setGame(NonogramGame.create(size, solution, Date.now(), NonogramGame.SOLO_RULES));
     }, 0);
     return () => clearTimeout(t);
-  }, [difficulty]);
+  }, [soloPuzzle]);
 
   React.useEffect(() => {
     const t = setInterval(() => setNow(Date.now()), 250);
@@ -93,7 +93,7 @@ function GameScreen({ difficulty, multi = null, onFinish, onQuit, breakpoint }) 
     if (!game || finishedRef.current) return;
     if (!multi && NonogramGame.isFailed(game)) {
       finishedRef.current = true;
-      onFinish && onFinish({ time: NonogramGame.elapsedSeconds(game, game.failedAt), mistakes: game.mistakes, difficulty, failed: true, helped: game.helped });
+      onFinish && onFinish({ time: NonogramGame.elapsedSeconds(game, game.failedAt), mistakes: game.mistakes, puzzle, failed: true, helped: game.helped });
       return;
     }
     if (game.finishedAt === null) return;
@@ -104,13 +104,13 @@ function GameScreen({ difficulty, multi = null, onFinish, onQuit, breakpoint }) 
       const key = multi.roomId + ':' + room.startTime;
       if (!GS_savedMatches.has(key)) {
         GS_savedMatches.add(key);
-        window.saveNonogramRecord(sizeKey, finishTime, game.mistakes);
+        window.saveNonogramRecord(puzzle, finishTime, game.mistakes);
       }
-      grantCoins(key, '완료', earnCoins(CoinRules.reward('nonogram', { size: sizeKey }), 'nonogram-match-clear'));
+      grantCoins(key, '완료', earnCoins(CoinRules.reward('nonogram', coinDetail), 'nonogram-match-clear'));
       grantCoins(key, '오늘의 첫 판', claimDailyCoins);
       return;
     }
-    onFinish && onFinish({ time: NonogramGame.elapsedSeconds(game, game.finishedAt), mistakes: game.mistakes, difficulty, helped: game.helped });
+    onFinish && onFinish({ time: NonogramGame.elapsedSeconds(game, game.finishedAt), mistakes: game.mistakes, puzzle, helped: game.helped });
   }, [game]);
 
   React.useEffect(() => {
@@ -185,7 +185,7 @@ function GameScreen({ difficulty, multi = null, onFinish, onQuit, breakpoint }) 
     flush();
     spendingRef.current = true;
     setSpending(true);
-    const price = CoinRules.price('nonogram', item, { size: sizeKey });
+    const price = CoinRules.price('nonogram', item, { size: puzzle.size });
     try {
       const { value: paid, ok } = await coinStatus(Coins.spend(price, 'nonogram-' + item));
       if (!paid) {
@@ -245,7 +245,7 @@ function GameScreen({ difficulty, multi = null, onFinish, onQuit, breakpoint }) 
     );
   }
 
-  const elapsed = NonogramGame.elapsedSeconds(game, pausedAt ?? now);
+  const elapsed = Math.max(0, NonogramGame.elapsedSeconds(game, pausedAt ?? now));
   const remaining = multi ? RoomRules.remainingSeconds(room.deadlineAt, window.getServerTimeOffset(), now) : null;
   const chatIndex = chat.findIndex(m => m.id === seenChatId);
   const unread = chatShown ? 0 : chat.slice(chatIndex + 1).filter(m => m.userId !== userId).length;
@@ -333,7 +333,7 @@ function GameScreen({ difficulty, multi = null, onFinish, onQuit, breakpoint }) 
     </div>
   );
 
-  const hintPrice = CoinRules.price('nonogram', 'hint', { size: sizeKey }), forgivePrice = CoinRules.price('nonogram', 'mistake');
+  const hintPrice = CoinRules.price('nonogram', 'hint', { size: puzzle.size }), forgivePrice = CoinRules.price('nonogram', 'mistake');
   const helps = multi ? [] : [
     { label: `줄 힌트 ${hintPrice}`, disabled: !active || picking || coins < hintPrice, onClick: startPick },
     { label: `실수 지우기 ${forgivePrice}`, disabled: !active || game.mistakes === 0 || coins < forgivePrice, onClick: () => buyHelp('mistake', s => NonogramGame.forgiveMistake(s)) },

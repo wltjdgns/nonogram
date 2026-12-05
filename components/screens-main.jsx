@@ -1,5 +1,17 @@
-const SIZE_OPTIONS = [['s5', '5×5 쉬움'], ['s10', '10×10 보통'], ['s15', '15×15 어려움']];
-const SIZE_LABELS = Object.fromEntries(SIZE_OPTIONS);
+const SIZE_OPTIONS = Nonogram.SIZES.map(n => [n, `${n}×${n}`]);
+const LEVEL_OPTIONS = Nonogram.LEVELS.map(l => [l, Nonogram.LEVEL_LABELS[l]]);
+const DEFAULT_PUZZLE = { size: 10, level: 3 };
+const puzzleLabel = ({ size, level }) => `${size}×${size} · ${Nonogram.LEVEL_LABELS[level]}`;
+// rooms made before size and level were split carry config.size 's5' | 's10' | 's15'
+const MS_LEGACY_ROOM_SIZES = { s5: 5, s10: 10, s15: 15 };
+function roomPuzzle(config) {
+  const c = config || {};
+  if (MS_LEGACY_ROOM_SIZES[c.size]) return { size: MS_LEGACY_ROOM_SIZES[c.size], level: 3 };
+  return {
+    size: Nonogram.SIZES.includes(c.size) ? c.size : DEFAULT_PUZZLE.size,
+    level: Nonogram.LEVELS.includes(c.difficulty) ? c.difficulty : DEFAULT_PUZZLE.level,
+  };
+}
 
 function PrimaryButton({ children, variant = 'primary', disabled = false, onClick }) {
   const styles = {
@@ -180,14 +192,46 @@ function MainScreen({ user, offline = false, onSolo, onMulti, onRecords, onLogin
   );
 }
 
-function DifficultyScreen({ onPick, onBack }) {
+const MS_label = { fontSize: 13, fontWeight: 600, color: 'var(--ink-soft)', marginBottom: 6, display: 'block' };
+
+function MS_Choices({ label, options, value, onChange, spans }) {
+  return (
+    <div>
+      <span style={MS_label}>{label}</span>
+      <div style={{ display: 'grid', gridTemplateColumns: `repeat(${spans ? 6 : options.length}, 1fr)`, gap: 8 }}>
+        {options.map(([v, text], i) => (
+          <button key={v} data-choice={label + ':' + v} onClick={() => onChange(v)} style={{
+            gridColumn: spans ? `span ${spans[i]}` : 'auto', minHeight: 44, minWidth: 0, padding: '0 4px', borderRadius: 12,
+            fontFamily: 'var(--font-body)', fontWeight: 600, fontSize: 14, cursor: 'pointer', whiteSpace: 'nowrap',
+            border: `1px solid ${value === v ? 'var(--ink)' : 'var(--hairline)'}`,
+            background: value === v ? 'var(--ink)' : 'var(--paper)', color: value === v ? 'var(--paper)' : 'var(--ink)',
+          }}>{text}</button>
+        ))}
+      </div>
+    </div>
+  );
+}
+
+function PuzzlePicker({ value, onChange }) {
+  const narrow = Math.min(window.innerWidth, window.innerHeight) < 600;
+  return (
+    <>
+      <MS_Choices label="크기" options={SIZE_OPTIONS} value={value.size} onChange={size => onChange({ ...value, size })} />
+      {value.size === 20 && narrow && <p data-note="big" style={{ ...MS_note, marginTop: -4 }}>큰 화면에서 하기를 권장합니다</p>}
+      <MS_Choices label="난이도" options={LEVEL_OPTIONS} value={value.level} onChange={level => onChange({ ...value, level })} spans={[2, 2, 2, 3, 3]} />
+    </>
+  );
+}
+
+function DifficultyScreen({ value, onChange, onStart, onBack }) {
   return (
     <ScreenPage>
-      <h1 style={{ fontFamily: 'var(--font-display)', fontSize: 26, fontWeight: 700, color: 'var(--ink)', textAlign: 'center', margin: '0 0 12px' }}>난이도</h1>
-      {SIZE_OPTIONS.map(([d, label]) => <PrimaryButton key={d} variant="secondary" onClick={() => onPick(d)}>{label}</PrimaryButton>)}
+      <h1 style={{ fontFamily: 'var(--font-display)', fontSize: 26, fontWeight: 700, color: 'var(--ink)', textAlign: 'center', margin: '0 0 4px' }}>혼자 하기</h1>
+      <PuzzlePicker value={value} onChange={onChange} />
+      <div style={{ marginTop: 8 }}><PrimaryButton onClick={onStart}>시작</PrimaryButton></div>
       <PrimaryButton variant="ghost" onClick={onBack}>뒤로</PrimaryButton>
     </ScreenPage>
   );
 }
 
-Object.assign(window, { PrimaryButton, ScreenPage, MainScreen, CoinPill, useCoins, coinStatus, grantCoins, earnCoins, claimDailyCoins, DifficultyScreen, SIZE_OPTIONS, SIZE_LABELS });
+Object.assign(window, { PrimaryButton, ScreenPage, MainScreen, CoinPill, useCoins, coinStatus, grantCoins, earnCoins, claimDailyCoins, DifficultyScreen, PuzzlePicker, SIZE_OPTIONS, LEVEL_OPTIONS, DEFAULT_PUZZLE, puzzleLabel, roomPuzzle });

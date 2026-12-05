@@ -28,7 +28,7 @@ window.getServerTimeOffset = () => MP_serverOffset;
 window.createRoom = async function (config, isPublic, userId, displayName, password, title) {
   const roomId = Math.random().toString(36).slice(2, 8).toUpperCase().padEnd(6, '0');
   await MP_ref(roomId).set({
-    host: userId, status: 'waiting', config: { size: config.size }, startTime: null,
+    host: userId, status: 'waiting', config: { size: config.size, difficulty: config.difficulty }, startTime: null,
     isPublic: !!isPublic, boardData: null, password: password || null, title: title || null,
     deadlineAt: null, players: { [userId]: MP_newPlayer(displayName) },
   });
@@ -148,7 +148,7 @@ function MP_updatePlayers(roomId, fields, minPlayers = 0) {
 }
 
 window.startMultiGame = async function (roomId, boardData) {
-  if (!boardData || typeof boardData.solution !== 'string' || boardData.solution.length !== boardData.size * boardData.size) throw MP_fail('퍼즐을 만들지 못했습니다.');
+  if (!boardData || !Nonogram.SIZES.includes(boardData.size) || !Nonogram.LEVELS.includes(boardData.level) || typeof boardData.solution !== 'string' || boardData.solution.length !== boardData.size * boardData.size) throw MP_fail('퍼즐을 만들지 못했습니다.');
   const res = await MP_updatePlayers(roomId, { status: 'playing', progress: 0, mistakes: 0, finishTime: null }, 2);
   if (!res.committed || !res.snapshot.exists()) throw MP_fail('2명 이상이어야 시작할 수 있습니다.');
   await MP_ref(roomId).update({
