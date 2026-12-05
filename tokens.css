@@ -1,0 +1,48 @@
+/* ==========================================================================
+   노노그램 — Design Tokens
+   따뜻한 종이 바탕 + 청록 강조 + 진한 청록 먹색 덮개
+   ========================================================================== */
+
+:root {
+  /* Palette ------------------------------------------------------------- */
+  --paper:         #FBF9F4;   /* 바탕 */
+  --paper-warm:    #F1EDE3;   /* 한 단계 어두운 바탕(화면 배경, 보조 버튼) */
+  --paper-dark:    #E2DBCB;
+  --hairline:      #CFC6B3;
+
+  --accent:        #0F7C82;   /* 주 버튼, 선택된 탭 */
+  --accent-deep:   #0A5A5F;
+  --accent-bright: #3FB6BC;
+
+  --mark:          #1E3A3C;   /* 강조 덮개, 선택된 모드 버튼 */
+  --mark-light:    #9CCFD2;
+
+  --danger:        #D64545;   /* 실수 횟수, 잠금 안내, 오류 문구, 시간 임박 */
+
+  --ink:           #23201C;   /* 글자, 칠한 칸 */
+  --ink-soft:      #4A443C;   /* 내가 놓은 X */
+  --ink-mute:      #8C8475;
+
+  /* Type ---------------------------------------------------------------- */
+  --font-display: "IBM Plex Sans KR", "Pretendard", sans-serif;
+  --font-body:    "IBM Plex Sans KR", "Pretendard", sans-serif;
+  --font-en:      "DM Serif Display", "Hahmlet", Georgia, serif;
+  --font-num:     "IBM Plex Sans KR", "Pretendard", sans-serif;
+  --font-num-weight: 700;
+  --font-mono:    "JetBrains Mono", "IBM Plex Mono", ui-monospace, monospace;
+
+  /* Radius -------------------------------------------------------------- */
+  --r-sm: 6px;
+  --r-md: 12px;
+  --r-lg: 20px;
+  --r-xl: 28px;
+  --r-full: 999px;
+}
+
+/* Pretendard webfont */
+@font-face {
+  font-family: "Pretendard";
+  font-weight: 100 900;
+  font-display: swap;
+  src: url("https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/dist/web/variable/pretendardvariable-dynamic-subset.min.css");
+}
