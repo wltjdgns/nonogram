@@ -43,7 +43,7 @@ async function ensureUserDocument(user) {
     try {
         const userSnap = await userRef.get();
         if (!userSnap.exists) {
-            await userRef.set({ gameNickname: null });
+            await userRef.set({ gameNickname: null }, { merge: true });
         }
     } catch (e) {
         console.error("Error ensuring user document:", e);
@@ -111,18 +111,18 @@ window.logout = async () => {
     }
 };
 
-window.saveNonogramRecord = async (difficulty, time, mistakes) => {
+window.saveNonogramRecord = async (difficulty, time, mistakes, helped = false) => {
     if (!FIREBASE_READY) return false;
     try {
         if (!currentUser) return false;
         if (isGuest) {
-            guestNonogramRecords[difficulty] = GameRecords.merge(guestNonogramRecords[difficulty], time, mistakes);
+            guestNonogramRecords[difficulty] = GameRecords.merge(guestNonogramRecords[difficulty], time, mistakes, helped);
             return true;
         }
         const ref = db.collection('users').doc(currentUser.uid);
         const snap = await ref.get();
         const prev = snap.exists ? (snap.data().nonogramRecords || {})[difficulty] : undefined;
-        await ref.set({ nonogramRecords: { [difficulty]: GameRecords.merge(prev, time, mistakes) } }, { merge: true });
+        await ref.set({ nonogramRecords: { [difficulty]: GameRecords.merge(prev, time, mistakes, helped) } }, { merge: true });
         return true;
     } catch (e) {
         console.error("Failed to save nonogram record:", e);

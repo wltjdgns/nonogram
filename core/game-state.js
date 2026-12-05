@@ -12,7 +12,7 @@
       size, solution,
       cells: new Array(size * size).fill(UNKNOWN),
       mistakes: 0, lockedUntil: 0, history: [],
-      startedAt, finishedAt: null, failedAt: null, rules,
+      startedAt, finishedAt: null, failedAt: null, rules, helped: false,
       clues: Nonogram.clues(size, solution),
     };
   }
@@ -55,13 +55,41 @@
       });
     }
     cells[idx] = FILLED;
-    for (const kind of ['row', 'col']) {
-      const indices = lineIndices(s.size, kind, kind === 'row' ? Math.floor(idx / s.size) : idx % s.size);
+    const finishedAt = settle(s, cells, [['row', Math.floor(idx / s.size)], ['col', idx % s.size]], now);
+    return withCells(s, cells, { finishedAt });
+  }
+
+  // auto-X every listed line that is complete; when the whole puzzle is, X the rest and return now
+  function settle(s, cells, lines, now) {
+    for (const [kind, index] of lines) {
+      const indices = lineIndices(s.size, kind, index);
       if (allFilled(s, cells, indices)) for (const i of indices) if (cells[i] === UNKNOWN) cells[i] = AUTO_X;
     }
-    if (!allFilled(s, cells, cells.map((_, i) => i))) return withCells(s, cells, {});
+    if (!allFilled(s, cells, cells.map((_, i) => i))) return null;
     for (let i = 0; i < cells.length; i++) if (cells[i] !== FILLED) cells[i] = AUTO_X;
-    return withCells(s, cells, { finishedAt: now });
+    return now;
+  }
+
+  // not undoable: the line is also written into every history snapshot
+  function revealLine(s, kind, index, now) {
+    if (blocked(s, now) || lineDone(s, kind, index)) return s;
+    const line = lineIndices(s.size, kind, index);
+    const cross = kind === 'row' ? 'col' : 'row';
+    const lines = [[kind, index], ...Array.from({ length: s.size }, (_, p) => [cross, p])];
+    const reveal = from => {
+      const cells = from.slice();
+      for (const i of line) cells[i] = s.solution[i] === '1' ? FILLED : AUTO_X;
+      return cells;
+    };
+    const cells = reveal(s.cells);
+    const finishedAt = settle(s, cells, lines, now);
+    const history = s.history.map(h => { const c = reveal(h); settle(s, c, lines, null); return c; });
+    return { ...s, cells, history, finishedAt, helped: true };
+  }
+
+  function forgiveMistake(s) {
+    if (s.finishedAt !== null || isFailed(s) || s.mistakes === 0) return s;
+    return { ...s, mistakes: s.mistakes - 1, helped: true };
   }
 
   function applyMark(s, idx, now) {
@@ -77,7 +105,7 @@
     return { ...s, cells: s.history[s.history.length - 1], history: s.history.slice(0, -1) };
   }
 
-  const api = { LOCK_MS, MATCH_RULES, SOLO_RULES, create, isFailed, isBlocked: blocked, applyFill, applyMark, undo, isLocked, lockRemainingMs, progress, isComplete, lineDone, elapsedSeconds };
+  const api = { LOCK_MS, MATCH_RULES, SOLO_RULES, create, isFailed, isBlocked: blocked, applyFill, applyMark, undo, revealLine, forgiveMistake, isLocked, lockRemainingMs, progress, isComplete, lineDone, elapsedSeconds };
   if (isNode) module.exports = api;
   else root.NonogramGame = api;
 })(typeof window !== 'undefined' ? window : globalThis);

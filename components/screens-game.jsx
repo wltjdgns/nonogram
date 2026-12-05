@@ -50,6 +50,10 @@ function GameScreen({ difficulty, multi = null, onFinish, onQuit, breakpoint }) 
   const { isMobile, isShortScreen, isLandscape: horizontal, isWide } = breakpoint;
   const finishedRef = React.useRef(false);
   const flushRef = React.useRef(null);
+  const gameRef = React.useRef(null);
+  gameRef.current = game;
+  const mountedRef = React.useRef(true);
+  React.useEffect(() => () => { mountedRef.current = false; }, []);
   const room = multi && multi.room;
   const userId = multi && multi.userId;
   const chat = (multi && multi.chat) || [];
@@ -59,6 +63,10 @@ function GameScreen({ difficulty, multi = null, onFinish, onQuit, breakpoint }) 
   const [seenChatId, setSeenChatId] = React.useState(lastChatId);
   const [gaveUp, setGaveUp] = React.useState(false);
   const [toast, setToast] = React.useState(null);
+  const [spending, setSpending] = React.useState(false);
+  const spendingRef = React.useRef(false);
+  const [picking, setPicking] = React.useState(false);
+  const coins = useCoins();
   const sentRef = React.useRef({ progress: 0, mistakes: 0 });
   const prevPlayersRef = React.useRef(room ? room.players : null);
   const sizeKey = multi ? 's' + room.boardData.size : difficulty;
@@ -85,7 +93,7 @@ function GameScreen({ difficulty, multi = null, onFinish, onQuit, breakpoint }) 
     if (!game || finishedRef.current) return;
     if (!multi && NonogramGame.isFailed(game)) {
       finishedRef.current = true;
-      onFinish && onFinish({ time: NonogramGame.elapsedSeconds(game, game.failedAt), mistakes: game.mistakes, difficulty, failed: true });
+      onFinish && onFinish({ time: NonogramGame.elapsedSeconds(game, game.failedAt), mistakes: game.mistakes, difficulty, failed: true, helped: game.helped });
       return;
     }
     if (game.finishedAt === null) return;
@@ -98,9 +106,11 @@ function GameScreen({ difficulty, multi = null, onFinish, onQuit, breakpoint }) 
         GS_savedMatches.add(key);
         window.saveNonogramRecord(sizeKey, finishTime, game.mistakes);
       }
+      grantCoins(key, '완료', earnCoins(CoinRules.reward('nonogram', { size: sizeKey }), 'nonogram-match-clear'));
+      grantCoins(key, '오늘의 첫 판', claimDailyCoins);
       return;
     }
-    onFinish && onFinish({ time: NonogramGame.elapsedSeconds(game, game.finishedAt), mistakes: game.mistakes, difficulty });
+    onFinish && onFinish({ time: NonogramGame.elapsedSeconds(game, game.finishedAt), mistakes: game.mistakes, difficulty, helped: game.helped });
   }, [game]);
 
   React.useEffect(() => {
@@ -158,7 +168,7 @@ function GameScreen({ difficulty, multi = null, onFinish, onQuit, breakpoint }) 
   const myStatus = multi && room.players && room.players[userId] ? room.players[userId].status : null;
   const watching = !!multi && (GS_DONE[myStatus] || gaveUp || (game !== null && game.finishedAt !== null));
   const chatCoversBoard = chatShown && !chatSide;
-  const active = game !== null && pausedAt === null && !watching && !chatCoversBoard && game.finishedAt === null && !NonogramGame.isFailed(game);
+  const active = game !== null && pausedAt === null && !watching && !chatCoversBoard && game.finishedAt === null && !NonogramGame.isFailed(game) && !spending;
   const activeRef = React.useRef(active);
   activeRef.current = active;
   const flush = () => { if (flushRef.current) flushRef.current(); };
@@ -168,6 +178,37 @@ function GameScreen({ difficulty, multi = null, onFinish, onQuit, breakpoint }) 
     if (!active) return;
     flush();
     setGame(s => NonogramGame.undo(s, Date.now()));
+  };
+
+  const buyHelp = async (item, apply) => {
+    if (multi || !active || spendingRef.current) return;
+    flush();
+    spendingRef.current = true;
+    setSpending(true);
+    const price = CoinRules.price('nonogram', item, { size: sizeKey });
+    try {
+      const { value: paid, ok } = await coinStatus(Coins.spend(price, 'nonogram-' + item));
+      if (!paid) {
+        if (!ok && mountedRef.current) setToast('코인을 쓰지 못했습니다. 잠시 후 다시 시도해 주세요.');
+        return;
+      }
+      const cur = gameRef.current;
+      const next = mountedRef.current ? apply(cur, Date.now()) : cur;
+      if (next === cur) Coins.earn(price, 'refund');
+      else setGame(next);
+    } finally {
+      spendingRef.current = false;
+      if (mountedRef.current) setSpending(false);
+    }
+  };
+  const startPick = () => {
+    if (!active) return;
+    flush();
+    setPicking(true);
+  };
+  const pickLine = (kind, index) => {
+    setPicking(false);
+    buyHelp('hint', (s, t) => NonogramGame.revealLine(s, kind, index, t));
   };
 
   const pause = () => {
@@ -209,6 +250,7 @@ function GameScreen({ difficulty, multi = null, onFinish, onQuit, breakpoint }) 
   const chatIndex = chat.findIndex(m => m.id === seenChatId);
   const unread = chatShown ? 0 : chat.slice(chatIndex + 1).filter(m => m.userId !== userId).length;
   const multiButton = { ...GS_smallButton, padding: '0 10px' };
+  const hudButton = multi || compact ? multiButton : GS_smallButton;
 
   const chatPanel = style => (
     <RoomChat roomId={multi.roomId} userId={userId} displayName={multi.displayName} messages={chat}
@@ -262,14 +304,15 @@ function GameScreen({ difficulty, multi = null, onFinish, onQuit, breakpoint }) 
   }
 
   const topBar = (
-    <div style={{ display: 'flex', alignItems: 'center', gap: multi ? 6 : 8, flexWrap: 'wrap', flexShrink: 0 }}>
-      <span data-hud="time" style={{ fontFamily: 'var(--font-num)', fontWeight: 700, fontSize: compact ? 22 : 28, color: 'var(--ink)', minWidth: multi ? 0 : 64 }}>{GS_formatClock(elapsed)}</span>
+    <div style={{ display: 'flex', alignItems: 'center', gap: multi || compact ? 6 : 8, flexWrap: 'wrap', flexShrink: 0 }}>
+      <span data-hud="time" style={{ fontFamily: 'var(--font-num)', fontWeight: 700, fontSize: compact ? 22 : 28, color: 'var(--ink)', minWidth: multi || compact ? 0 : 64 }}>{GS_formatClock(elapsed)}</span>
       <span data-hud="mistakes" style={{ fontFamily: 'var(--font-body)', fontWeight: 600, fontSize: 15, color: game.mistakes ? 'var(--danger)' : 'var(--ink-mute)' }}>실수 {game.mistakes}{game.rules.maxMistakes ? '/' + game.rules.maxMistakes : ''}</span>
       <span style={{ flex: 1 }} />
-      {!multi && <button style={GS_smallButton} onClick={pause} disabled={pausedAt !== null}>일시정지</button>}
+      {!multi && <CoinPill />}
+      {!multi && <button style={hudButton} onClick={pause} disabled={pausedAt !== null}>일시정지</button>}
       {chatToggle}
       {multi && <button style={multiButton} onClick={giveUp}>그만하기</button>}
-      <button style={multi ? multiButton : GS_smallButton} onClick={quit}>나가기</button>
+      <button style={hudButton} onClick={quit}>나가기</button>
     </div>
   );
 
@@ -284,14 +327,20 @@ function GameScreen({ difficulty, multi = null, onFinish, onQuit, breakpoint }) 
     <div ref={boardAreaRef} style={{ position: 'relative', flex: horizontal ? '0 1 640px' : 1, alignSelf: 'stretch', minWidth: 0, minHeight: 0, display: 'flex', alignItems: 'center', justifyContent: 'center', overflow: 'hidden' }}>
       {area.width > 0 && area.height > 0 && (pausedAt !== null ? pausedCover : (
         <NonogramBoard state={game} size={area} onFill={fillCell} onMark={markCell} flushRef={flushRef}
-          locked={NonogramGame.isLocked(game, now)} disabled={!active} />
+          locked={NonogramGame.isLocked(game, now)} disabled={!active || picking} onPickLine={picking && active ? pickLine : null} />
       ))}
       {chatCoversBoard && chatPanel({ position: 'absolute', inset: 0, zIndex: 10 })}
     </div>
   );
 
+  const hintPrice = CoinRules.price('nonogram', 'hint', { size: sizeKey }), forgivePrice = CoinRules.price('nonogram', 'mistake');
+  const helps = multi ? [] : [
+    { label: `줄 힌트 ${hintPrice}`, disabled: !active || picking || coins < hintPrice, onClick: startPick },
+    { label: `실수 지우기 ${forgivePrice}`, disabled: !active || game.mistakes === 0 || coins < forgivePrice, onClick: () => buyHelp('mistake', s => NonogramGame.forgiveMistake(s)) },
+  ];
   const tools = (
-    <NonogramTools state={game} now={pausedAt ?? now} onUndo={undoStep} disabled={pausedAt !== null || chatCoversBoard} />
+    <NonogramTools state={game} now={pausedAt ?? now} onUndo={undoStep} disabled={pausedAt !== null || chatCoversBoard}
+      helps={helps} picking={picking} onCancelPick={() => setPicking(false)} />
   );
 
   return (
@@ -300,7 +349,7 @@ function GameScreen({ difficulty, multi = null, onFinish, onQuit, breakpoint }) 
       {horizontal ? (
         <div style={{ flex: 1, minWidth: 0, display: 'flex', alignItems: 'center', justifyContent: 'center', gap: pad * 2 }}>
           {boardArea}
-          <div style={{ width: 'min(340px, 45%)', flexShrink: 0, alignSelf: multi ? 'stretch' : 'auto', minHeight: 0, display: 'flex', flexDirection: 'column', justifyContent: 'center', gap: compact ? 10 : 20 }}>
+          <div style={{ width: multi ? 'min(340px, 45%)' : 'min(420px, 45%)', flexShrink: 0, alignSelf: multi ? 'stretch' : 'auto', minHeight: 0, display: 'flex', flexDirection: 'column', justifyContent: 'center', gap: compact ? 10 : 20 }}>
             {topBar}
             {deadlineLine}
             {multi && <GS_Opponents players={room.players} userId={userId} layout="list" />}

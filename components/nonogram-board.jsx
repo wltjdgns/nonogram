@@ -20,7 +20,7 @@ function NB_X({ light }) {
 
 const NB_TAP_WINDOW_MS = 280;
 
-const NonogramBoard = React.memo(function NonogramBoard({ state, size, onFill, onMark, locked, disabled, flushRef }) {
+const NonogramBoard = React.memo(function NonogramBoard({ state, size, onFill, onMark, locked, disabled, flushRef, onPickLine = null }) {
   const { n, cell, font, rowW, colH } = NB_layout(state, size);
   const gridPx = n * cell;
   const stateRef = React.useRef(state);
@@ -152,6 +152,9 @@ const NonogramBoard = React.memo(function NonogramBoard({ state, size, onFill, o
   };
 
   const clueColor = done => (done ? { color: 'var(--ink-mute)', opacity: 0.6 } : { color: 'var(--ink)' });
+  const pickable = (kind, i) => onPickLine && !NonogramGame.lineDone(state, kind, i)
+    ? { 'data-pick': kind, onClick: () => onPickLine(kind, i), style: { cursor: 'pointer', background: 'var(--mark-light)', borderRadius: 4, boxShadow: 'inset 0 0 0 1px var(--paper)' } }
+    : { style: null };
   const clueText = { fontFamily: 'var(--font-num)', fontWeight: 700, fontSize: font, lineHeight: 1, fontVariantNumeric: 'tabular-nums' };
   const lines = [];
   for (let k = 0; k <= n; k += 5) {
@@ -164,24 +167,30 @@ const NonogramBoard = React.memo(function NonogramBoard({ state, size, onFill, o
     <div data-board style={{ ...NB_noSelect, display: 'grid', gridTemplateColumns: `${rowW}px ${gridPx}px`, gridTemplateRows: `${colH}px ${gridPx}px` }}>
       <div />
       <div data-clues="cols" style={{ display: 'flex' }}>
-        {state.clues.cols.map((clue, i) => (
-          <div key={i} data-col-done={NonogramGame.lineDone(state, 'col', i) ? 1 : 0} style={{
-            width: cell, display: 'flex', flexDirection: 'column', justifyContent: 'flex-end', alignItems: 'center', gap: Math.round(cell * 0.06), paddingBottom: 3, boxSizing: 'border-box',
-            ...clueText, ...clueColor(NonogramGame.lineDone(state, 'col', i)),
-          }}>
-            {clue.map((v, k) => <span key={k}>{v}</span>)}
-          </div>
-        ))}
+        {state.clues.cols.map((clue, i) => {
+          const { style: pick, ...tap } = pickable('col', i);
+          return (
+            <div key={i} data-col-done={NonogramGame.lineDone(state, 'col', i) ? 1 : 0} {...tap} style={{
+              width: cell, display: 'flex', flexDirection: 'column', justifyContent: 'flex-end', alignItems: 'center', gap: Math.round(cell * 0.06), paddingBottom: 3, boxSizing: 'border-box',
+              ...clueText, ...clueColor(NonogramGame.lineDone(state, 'col', i)), ...pick,
+            }}>
+              {clue.map((v, k) => <span key={k}>{v}</span>)}
+            </div>
+          );
+        })}
       </div>
       <div data-clues="rows" style={{ display: 'flex', flexDirection: 'column' }}>
-        {state.clues.rows.map((clue, i) => (
-          <div key={i} data-row-done={NonogramGame.lineDone(state, 'row', i) ? 1 : 0} style={{
-            height: cell, display: 'flex', justifyContent: 'flex-end', alignItems: 'center', gap: Math.round(cell * 0.22), paddingRight: 4, boxSizing: 'border-box',
-            ...clueText, ...clueColor(NonogramGame.lineDone(state, 'row', i)),
-          }}>
-            {clue.map((v, k) => <span key={k}>{v}</span>)}
-          </div>
-        ))}
+        {state.clues.rows.map((clue, i) => {
+          const { style: pick, ...tap } = pickable('row', i);
+          return (
+            <div key={i} data-row-done={NonogramGame.lineDone(state, 'row', i) ? 1 : 0} {...tap} style={{
+              height: cell, display: 'flex', justifyContent: 'flex-end', alignItems: 'center', gap: Math.round(cell * 0.22), paddingRight: 4, boxSizing: 'border-box',
+              ...clueText, ...clueColor(NonogramGame.lineDone(state, 'row', i)), ...pick,
+            }}>
+              {clue.map((v, k) => <span key={k}>{v}</span>)}
+            </div>
+          );
+        })}
       </div>
       <div data-grid onPointerDown={down} onPointerMove={move} onPointerUp={end} onPointerCancel={end} onLostPointerCapture={end} onContextMenu={e => e.preventDefault()}
         style={{ position: 'relative', width: gridPx, height: gridPx, touchAction: 'none', cursor: disabled || locked ? 'default' : 'pointer', background: 'var(--paper)' }}>
@@ -208,21 +217,47 @@ const NB_button = {
   ...NB_noSelect, minHeight: 48, borderRadius: 12, border: '1px solid var(--hairline)', background: 'var(--paper-warm)',
   color: 'var(--ink)', fontFamily: 'var(--font-body)', fontWeight: 700, fontSize: 15, cursor: 'pointer', padding: '0 8px', minWidth: 0,
 };
-function NonogramTools({ onUndo, state, now, disabled }) {
+const NB_hintText = { flex: 1, minWidth: 0, fontFamily: 'var(--font-body)', fontSize: 14, lineHeight: 1.35, color: 'var(--ink-mute)' };
+const NB_off = off => (off ? { opacity: 0.35, cursor: 'default' } : null);
+function NonogramTools({ onUndo, state, now, disabled, helps = [], picking = false, onCancelPick }) {
   const locked = NonogramGame.isLocked(state, now);
   const off = disabled || locked;
   const lockSec = Math.ceil(NonogramGame.lockRemainingMs(state, now) / 1000);
+  const hint = <span data-hint style={NB_hintText}>한 번 누르면 칠하기, 두 번 누르면 X</span>;
+  const undo = (
+    <button data-tool="되돌리기" disabled={off} onClick={onUndo}
+      style={{ ...NB_button, flexShrink: 0, padding: helps.length ? '0 12px' : '0 20px', ...NB_off(off) }}>
+      되돌리기
+    </button>
+  );
   return (
     <div style={{ position: 'relative', width: '100%', flexShrink: 0 }}>
-      <div style={{ display: 'flex', alignItems: 'center', gap: 12 }}>
-        <button data-tool="되돌리기" disabled={off} onClick={onUndo}
-          style={{ ...NB_button, flexShrink: 0, padding: '0 20px', ...(off ? { opacity: 0.35, cursor: 'default' } : null) }}>
-          되돌리기
-        </button>
-        <span data-hint style={{ flex: 1, minWidth: 0, fontFamily: 'var(--font-body)', fontSize: 14, lineHeight: 1.35, color: 'var(--ink-mute)' }}>
-          한 번 누르면 칠하기, 두 번 누르면 X
-        </span>
-      </div>
+      {helps.length === 0 ? (
+        <div style={{ display: 'flex', alignItems: 'center', gap: 12 }}>{undo}{hint}</div>
+      ) : (
+        <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
+          <div style={{ display: 'flex', gap: 8 }}>
+            {undo}
+            {helps.map(h => {
+              const hOff = disabled || h.disabled;
+              return (
+                <button key={h.label} data-help={h.label} disabled={hOff} onClick={h.onClick}
+                  style={{ ...NB_button, flex: '1 1 auto', padding: '0 10px', whiteSpace: 'nowrap', ...NB_off(hOff) }}>
+                  {h.label}
+                </button>
+              );
+            })}
+          </div>
+          <div style={{ display: 'flex', alignItems: 'center', gap: 8, minHeight: 44 }}>
+            {picking ? (
+              <>
+                <span data-hint="pick" style={{ ...NB_hintText, fontWeight: 700, color: 'var(--accent-deep)' }}>공개할 줄의 숫자를 누르세요</span>
+                <button data-tool="취소" onClick={onCancelPick} style={{ ...NB_button, minHeight: 44, flexShrink: 0, padding: '0 16px' }}>취소</button>
+              </>
+            ) : hint}
+          </div>
+        </div>
+      )}
       {locked && (
         <div data-pad="lock" style={{
           position: 'absolute', inset: 0, pointerEvents: 'none', display: 'flex', alignItems: 'center', justifyContent: 'center',
