@@ -4,6 +4,8 @@
    ========================================================================== */
 
 :root {
+  color-scheme: light;
+
   /* Palette ------------------------------------------------------------- */
   --paper:         #FBF9F4;   /* 바탕 */
   --paper-warm:    #F1EDE3;   /* 한 단계 어두운 바탕(화면 배경, 보조 버튼) */
@@ -17,13 +19,16 @@
   --mark:          #1E3A3C;   /* 강조 덮개, 선택된 모드 버튼 */
   --mark-light:    #9CCFD2;
 
-  --danger:        #D64545;   /* 실수 횟수, 잠금 안내, 오류 문구, 시간 임박 */
+  --danger:        #BF3A3A;   /* 실수 횟수, 잠금 안내, 오류 문구, 시간 임박 */
 
   --coin:          #D9A23B;   /* 코인 표시 점 */
 
   --ink:           #23201C;   /* 글자, 칠한 칸 */
   --ink-soft:      #4A443C;   /* 내가 놓은 X */
-  --ink-mute:      #8C8475;
+  --ink-mute:      #736B5D;
+
+  --scrim:         #23201C;   /* 모달·카운트다운 뒤 덮개, 그림자 */
+  --on-scrim:      #FBF9F4;   /* 덮개 위 글자 */
 
   /* Type ---------------------------------------------------------------- */
   --font-display: "IBM Plex Sans KR", "Pretendard", sans-serif;
@@ -41,7 +46,7 @@
   --r-full: 999px;
 
   /* 게임 허브 목록(hub.js) — 이 게임 색을 가리키는 --hub-* 변수, 새 색은 두지 않는다 */
-  --hub-backdrop:    color-mix(in srgb, var(--ink) 40%, transparent);
+  --hub-backdrop:    color-mix(in srgb, var(--scrim) 40%, transparent);
   --hub-surface:     var(--paper);
   --hub-surface-alt: var(--paper-warm);
   --hub-text:        var(--ink);
@@ -53,6 +58,36 @@
   --hub-button-text: var(--ink);
   --hub-radius:      var(--r-md);
   --hub-font:        var(--font-body);
+}
+
+/* 어두운 화면: 따뜻한 먹색 종이 + 밝은 청록 강조, 칠한 칸은 밝은 종이색 */
+[data-theme="dark"] {
+  color-scheme: dark;
+
+  --paper:         #25221D;
+  --paper-warm:    #1A1815;
+  --paper-dark:    #36312A;
+  --hairline:      #4D463C;
+
+  --accent:        #4FBDC2;
+  --accent-deep:   #7DD3D6;
+  --accent-bright: #A3E3E5;
+
+  --mark:          #9AD3D5;
+  --mark-light:    #2E6E72;
+
+  --danger:        #FF8A7A;
+
+  --coin:          #E3AE4A;
+
+  --ink:           #EFE9DD;
+  --ink-soft:      #CFC6B4;
+  --ink-mute:      #A89F8E;
+
+  --scrim:         #0B0A08;
+  --on-scrim:      #EFE9DD;
+
+  --hub-backdrop:    color-mix(in srgb, var(--scrim) 60%, transparent);
 }
 
 /* Pretendard webfont */

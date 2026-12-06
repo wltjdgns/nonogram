@@ -266,7 +266,7 @@ function NB_InputSettings({ doubleTap, onDoubleTap }) {
           <div onClick={() => setOpen(false)} style={{ position: 'fixed', inset: 0, zIndex: 30 }} />
           <div data-popover="입력 설정" role="dialog" aria-label="입력 설정" style={{
             position: 'absolute', left: 0, bottom: 'calc(100% + 8px)', zIndex: 31, width: 'min(320px, 100%)', boxSizing: 'border-box',
-            padding: 14, borderRadius: 12, background: 'var(--paper)', border: '1px solid var(--hairline)', boxShadow: '0 6px 20px color-mix(in srgb, var(--ink) 18%, transparent)',
+            padding: 14, borderRadius: 12, background: 'var(--paper)', border: '1px solid var(--hairline)', boxShadow: '0 6px 20px color-mix(in srgb, var(--scrim) 18%, transparent)',
             fontFamily: 'var(--font-body)', color: 'var(--ink)', display: 'flex', flexDirection: 'column', gap: 10,
           }}>
             <div style={{ fontWeight: 700, fontSize: 16 }}>입력 설정</div>
