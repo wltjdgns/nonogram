@@ -8,6 +8,15 @@ const GS_smallButton = {
 
 const GS_DONE = { finished: true, gaveup: true };
 const GS_savedMatches = new Set();
+const GS_store = (area, key, value) => {
+  try {
+    const s = window[area];
+    if (value === undefined) return s.getItem(key);
+    s.setItem(key, value);
+  } catch (e) {}
+  return null;
+};
+
 const GS_ellipsis = { overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap', minWidth: 0 };
 
 function GS_Opponents({ players, userId, layout }) {
@@ -48,7 +57,11 @@ function GameScreen({ puzzle: soloPuzzle, multi = null, onFinish, onQuit, breakp
   const boardAreaRef = React.useRef(null);
   const { isMobile, isShortScreen, isLandscape: horizontal, isWide } = breakpoint;
   const finishedRef = React.useRef(false);
-  const flushRef = React.useRef(null);
+  const inputRef = React.useRef(null);
+  const [inputMode, setInputMode] = React.useState(() => (GS_store('sessionStorage', 'nonogram-input-mode') === 'x' ? 'x' : 'fill'));
+  const [doubleTap, setDoubleTap] = React.useState(() => GS_store('localStorage', 'nonogram-double-tap') !== 'off');
+  React.useEffect(() => { GS_store('sessionStorage', 'nonogram-input-mode', inputMode); }, [inputMode]);
+  React.useEffect(() => { GS_store('localStorage', 'nonogram-double-tap', doubleTap ? 'on' : 'off'); }, [doubleTap]);
   const gameRef = React.useRef(null);
   gameRef.current = game;
   const mountedRef = React.useRef(true);
@@ -171,12 +184,12 @@ function GameScreen({ puzzle: soloPuzzle, multi = null, onFinish, onQuit, breakp
   const active = game !== null && pausedAt === null && !watching && !chatCoversBoard && game.finishedAt === null && !NonogramGame.isFailed(game) && !spending;
   const activeRef = React.useRef(active);
   activeRef.current = active;
-  const flush = () => { if (flushRef.current) flushRef.current(); };
+  const flush = () => { if (inputRef.current) inputRef.current.flush(); };
   const fillCell = React.useCallback(idx => { if (activeRef.current) setGame(s => NonogramGame.applyFill(s, idx, Date.now())); }, []);
   const markCell = React.useCallback(idx => { if (activeRef.current) setGame(s => NonogramGame.applyMark(s, idx, Date.now())); }, []);
   const undoStep = () => {
     if (!active) return;
-    flush();
+    if (inputRef.current && inputRef.current.discard()) return;
     setGame(s => NonogramGame.undo(s, Date.now()));
   };
 
@@ -210,6 +223,19 @@ function GameScreen({ puzzle: soloPuzzle, multi = null, onFinish, onQuit, breakp
     setPicking(false);
     buyHelp('hint', (s, t) => NonogramGame.revealLine(s, kind, index, t));
   };
+
+  React.useEffect(() => {
+    const onKey = e => {
+      if (e.repeat || e.ctrlKey || e.metaKey || e.altKey || (e.code !== 'KeyX' && e.code !== 'Space')) return;
+      const el = e.target;
+      if (el && (el.tagName === 'INPUT' || el.tagName === 'TEXTAREA' || el.isContentEditable)) return;
+      if (!activeRef.current) return;
+      e.preventDefault();
+      setInputMode(m => (m === 'fill' ? 'x' : 'fill'));
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, []);
 
   const pause = () => {
     if (!active) return;
@@ -257,7 +283,7 @@ function GameScreen({ puzzle: soloPuzzle, multi = null, onFinish, onQuit, breakp
       onClose={watching ? null : () => setChatOpen(false)} emptyText="게임 중에도 채팅할 수 있습니다." style={style} />
   );
   const chatToggle = multi && !(chatSide && chatOpen) && (
-    <button data-chat="toggle" style={{ ...multiButton, position: 'relative' }} onClick={() => setChatOpen(o => !o)}>
+    <button data-chat="toggle" style={{ ...multiButton, position: 'relative' }} onClick={() => { if (!chatOpen) flush(); setChatOpen(o => !o); }}>
       채팅
       {unread > 0 && (
         <span data-chat="unread" style={{
@@ -326,7 +352,7 @@ function GameScreen({ puzzle: soloPuzzle, multi = null, onFinish, onQuit, breakp
   const boardArea = (
     <div ref={boardAreaRef} style={{ position: 'relative', flex: horizontal ? '0 1 640px' : 1, alignSelf: 'stretch', minWidth: 0, minHeight: 0, display: 'flex', alignItems: 'center', justifyContent: 'center', overflow: 'hidden' }}>
       {area.width > 0 && area.height > 0 && (pausedAt !== null ? pausedCover : (
-        <NonogramBoard state={game} size={area} onFill={fillCell} onMark={markCell} flushRef={flushRef}
+        <NonogramBoard state={game} size={area} onFill={fillCell} onMark={markCell} inputRef={inputRef} mode={inputMode} doubleTap={doubleTap}
           locked={NonogramGame.isLocked(game, now)} disabled={!active || picking} onPickLine={picking && active ? pickLine : null} />
       ))}
       {chatCoversBoard && chatPanel({ position: 'absolute', inset: 0, zIndex: 10 })}
@@ -340,7 +366,8 @@ function GameScreen({ puzzle: soloPuzzle, multi = null, onFinish, onQuit, breakp
   ];
   const tools = (
     <NonogramTools state={game} now={pausedAt ?? now} onUndo={undoStep} disabled={pausedAt !== null || chatCoversBoard}
-      helps={helps} picking={picking} onCancelPick={() => setPicking(false)} />
+      helps={helps} picking={picking} onCancelPick={() => setPicking(false)}
+      mode={inputMode} onMode={setInputMode} doubleTap={doubleTap} onDoubleTap={setDoubleTap} roomy={!compact} />
   );
 
   return (
