@@ -94,7 +94,28 @@ function MS_Title() {
   return (
     <div style={{ textAlign: 'center', marginBottom: 16 }}>
       <h1 style={{ fontFamily: 'var(--font-display)', fontSize: 30, fontWeight: 700, letterSpacing: '-0.02em', color: 'var(--ink)', margin: 0 }}>노노그램</h1>
-      <p style={{ ...MS_note, marginTop: 6 }}>중간 광고 없이 풀고 친구와 겨루기</p>
+      <p style={{ ...MS_note, marginTop: 6 }}>숫자만 보고 칸을 칠해요</p>
+    </div>
+  );
+}
+
+// 하는 법: 두 줄 설명과 작은 그림(단서 3 1인 다섯 칸 줄)
+function MS_HowTo() {
+  const c = 26, w = 36, n = 5, cells = [1, 1, 1, 0, 1];
+  return (
+    <div data-howto style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 8, padding: '12px 12px 10px', borderRadius: 12, background: 'var(--paper)', border: '1px solid var(--hairline)' }}>
+      <svg width={w + n * c + 2} height={c + 2} viewBox={`0 0 ${w + n * c + 2} ${c + 2}`} style={{ flexShrink: 0 }} aria-hidden="true">
+        <text x={w - 8} y={1 + c * 0.72} textAnchor="end" fontSize={17} fontWeight={700} fontFamily="var(--font-num)" fill="var(--ink)">3 1</text>
+        <rect x={w + 1} y={1} width={n * c} height={c} fill="var(--paper)" />
+        {cells.map((v, k) => v
+          ? <rect key={k} x={w + 1 + k * c} y={1} width={c} height={c} fill="var(--ink)" />
+          : <path key={k} d={`M${w + 1 + k * c + 8} 9l${c - 16} ${c - 16}m0 -${c - 16}l-${c - 16} ${c - 16}`} stroke="var(--ink-soft)" strokeWidth={1.8} strokeLinecap="round" />)}
+        <path d={[1, 2, 3, 4].map(k => `M${w + 1 + k * c} 1v${c}`).join('')} stroke="var(--hairline)" strokeWidth={1} />
+        <rect x={w + 1} y={1} width={n * c} height={c} fill="none" stroke="var(--ink)" strokeWidth={2} />
+      </svg>
+      <p style={{ margin: 0, fontSize: 14, lineHeight: 1.5, color: 'var(--ink-soft)', wordBreak: 'keep-all', textAlign: 'center' }}>
+        줄마다 붙은 숫자만큼 이어 칠하고, 숫자 사이는 한 칸 이상 비워요. 비울 칸은 길게 눌러 X를 놓아요.
+      </p>
     </div>
   );
 }
@@ -154,10 +175,11 @@ function MainScreen({ user, offline = false, onSolo, onMulti, onRecords, onLogin
         <CoinPill />
         {!Coins.persistent() && <p style={MS_note}>로그인하면 코인이 저장됩니다</p>}
       </div>
-      {offline && <p style={{ ...MS_note, color: 'var(--danger)' }}>서버에 연결할 수 없어 혼자 하기만 됩니다.</p>}
-      <PrimaryButton onClick={onSolo}>혼자 하기</PrimaryButton>
-      <PrimaryButton variant="secondary" onClick={multi} disabled={offline}>친구와 대결</PrimaryButton>
-      <PrimaryButton variant="secondary" onClick={onRecords} disabled={offline}>내 기록</PrimaryButton>
+      <MS_HowTo />
+      {offline && <p style={{ ...MS_note, color: 'var(--danger)' }}>서버에 연결할 수 없어 싱글플레이만 됩니다.</p>}
+      <PrimaryButton onClick={onSolo}>싱글플레이</PrimaryButton>
+      <PrimaryButton variant="secondary" onClick={multi} disabled={offline}>멀티플레이</PrimaryButton>
+      <PrimaryButton variant="secondary" onClick={onRecords} disabled={offline}>기록</PrimaryButton>
 
       <div style={{ marginTop: 16, display: 'flex', flexDirection: 'column', gap: 12 }}>
         {user ? (
@@ -227,7 +249,7 @@ function PuzzlePicker({ value, onChange }) {
 function DifficultyScreen({ value, onChange, onStart, onBack }) {
   return (
     <ScreenPage>
-      <h1 style={{ fontFamily: 'var(--font-display)', fontSize: 26, fontWeight: 700, color: 'var(--ink)', textAlign: 'center', margin: '0 0 4px' }}>혼자 하기</h1>
+      <h1 style={{ fontFamily: 'var(--font-display)', fontSize: 26, fontWeight: 700, color: 'var(--ink)', textAlign: 'center', margin: '0 0 4px' }}>싱글플레이</h1>
       <PuzzlePicker value={value} onChange={onChange} />
       <div style={{ marginTop: 8 }}><PrimaryButton onClick={onStart}>시작</PrimaryButton></div>
       <PrimaryButton variant="ghost" onClick={onBack}>뒤로</PrimaryButton>
